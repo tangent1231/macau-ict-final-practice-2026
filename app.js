@@ -10,7 +10,7 @@ function mix(items){const a=[...items];for(let i=a.length-1;i>0;i--){const j=Mat
 function btn(label,act,style='primary',disabled=false){return '<button class="'+style+'" data-action="'+act+'" '+(disabled?'disabled':'')+'>'+label+'</button>'}
 const missed=()=>bank.filter(q=>record[q.id]==='wrong');
 function home(){
- clearInterval(timer);run=null;
+ clearInterval(timer);run=null;document.body.classList.remove('playing');
  const choices=['',...topics].map((t,i)=>'<button class="choice '+(topic===t?'sel':'')+'" aria-pressed="'+(t===topic)+'" data-topic="'+i+'">'+html(t||'全部主題')+'<span>'+bank.filter(q=>!t||q.topic===t).length+'</span></button>').join('');
  const total=bank.filter(q=>record[q.id]).length;
  main.innerHTML='<section class="hero"><div><div class="kicker">AI 創新賽道 · 決賽特訓</div><h1>ICT 決賽練習室</h1><p>'+bank.length+' 道題目，從 AI 知識到現場應答。</p></div><div class="stat"><strong>'+total+'</strong><small>已練習題數 / '+bank.length+'</small></div></section><div class="grid"><section class="card"><h2>主題練習</h2><p>選擇範圍，每題提交後即可查看解析。</p><div class="topicgrid">'+choices+'</div><div class="row"><label>每輪 <select id="amount">'+['5','10','20','all'].map(n=>'<option value="'+n+'" '+(n===amount?'selected':'')+'>'+(n==='all'?'全部':n+' 題')+'</option>').join('')+'</select></label>'+btn('開始練習','practice')+'</div></section><div class="side"><section class="card"><div class="kicker">30 秒 / 20 秒</div><h2>限時模擬</h2><p>從五個 AI 範圍抽出 10 道必答及 10 道搶答。個人計時，答對加 10 分。搶答前可放棄；按下搶答後，答錯或逾時扣 10 分。</p>'+btn('開始 20 題模擬','mock','sub')+'</section><section class="card"><h2>我的錯題 <small>'+missed().length+' 題</small></h2><p>'+(storageOK?'記錄保存在這個瀏覽器，重做答對即可移出。':'瀏覽器儲存無法使用，記錄只保留至關閉頁面。')+'</p>'+btn('重練錯題','wrong','sub',!missed().length)+'</section></div></div>';
@@ -26,19 +26,39 @@ function start(mode){
  run={mode,list,i:0,history:[],score:0};begin();
 }
 function stage(){return run.mode==='mock'?(run.i<10?'必答':'搶答'):(run.mode==='wrong'?'錯題重練':'主題練習')}
-function begin(){run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;paint();main.focus();window.scrollTo(0,0)}
-function tick(){if(!run||run.lock||!run.deadline)return;let left=Math.max(0,Math.ceil((run.deadline-Date.now())/1000));const clock=main.querySelector('.clock');if(clock)clock.textContent='剩餘 '+left+' 秒';if(left===0)finishQuestion('timeout')}
+function begin(){run.wait=false;run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;paint();main.focus();window.scrollTo(0,0)}
+function tick(){
+ if(!run||run.lock||!run.deadline)return;
+ const left=Math.max(0,Math.ceil((run.deadline-Date.now())/1000));
+ main.querySelectorAll('.clock').forEach(el=>{el.textContent=left+' 秒'});
+ if(!left)finishQuestion('timeout');
+}
 function paint(){
  clearInterval(timer);
- const r=run,q=r.list[r.i],last=r.history[r.i],buzz=stage()==='搶答',canPick=!buzz||r.claim;
- let content='<section class="quiz"><div class="qtop"><strong>'+stage()+' · '+(r.i+1)+' / '+r.list.length+'</strong><span class="clock"></span>'+btn('離開練習','leave','quiet')+'</div><div class="track"><i style="width:'+((r.i+1)*100/r.list.length)+'%"></i></div><div class="meta">'+html(q.topic)+' · '+(q.options.length===2?'判斷題':'單選題')+(r.mode==='mock'?' · 累計 '+r.score+' 分':'')+'</div><h2>'+html(q.q)+'</h2>';
- if(q.image)content+='<a class="fig" href="assets/ui-'+q.image+'.png" target="_blank" rel="noopener"><img src="assets/ui-'+q.image+'.png" alt="第 '+q.image+' 頁現場答題器畫面">點圖放大 ↗</a>';
- q.options.forEach((o,i)=>{const c=r.lock?(i===q.correct?'good':i===last.chosen?'bad':''):r.selected===i?'sel':'';
- content+='<button class="option '+c+'" data-opt="'+i+'" aria-pressed="'+(r.selected===i)+'" '+(!canPick||r.lock?'disabled':'')+'><span class="letter">'+letters[i]+'</span>'+html(o)+'</button>'});
- if(!r.lock){content+='<div class="row">'+(canPick?btn('確認提交','submit','primary',r.selected===null):btn('搶答','claim')+btn('放棄這題','skip','sub'))+'</div>'}
- else{let flag=last.status==='skip'?'已放棄':last.status==='timeout'?'時間到':last.ok?'答對了':'答錯了';
- content+='<div class="feedback" role="status"><strong>'+flag+(r.mode==='mock'?'（本題 '+(last.delta>0?'+':'')+last.delta+' 分）':'')+'</strong><p>正確答案 '+letters[q.correct]+' · '+html(q.options[q.correct])+'</p><p>'+html(q.why)+'</p><small>對應簡報第 '+html(q.page)+' 頁</small></div><div class="row">'+btn(r.i===r.list.length-1?'查看結果':'下一題','next')+'</div>'}
- main.innerHTML=content+'</section>';
+ const r=run,q=r.list[r.i],last=r.history[r.i],buzz=stage()==='搶答',mock=r.mode==='mock';
+ const number=mock?r.i%10+1:r.i+1, count=mock?10:r.list.length;
+ const label=mock?stage()+'題':stage(), revealed=r.lock&&!r.wait;
+ const picking=!buzz||r.claim, title=html(q.q);
+ const score=r.wait?r.score-last.delta:r.score;
+ const status=r.wait?'已提交，等待公布答案':revealed?(last.status==='skip'?'已放棄搶答':last.status==='timeout'?'時間到，已結束作答':last.ok?'這題答對了！':buzz?'這題沒答對，扣 10 分':'這題沒答對，不扣分'):buzz?(r.claim?'你搶到了！':'搶答題來了！'):mock?'必答題：所有隊伍同時作答':'請選擇一個答案';
+ const options=q.options.map((o,i)=>{
+  const cls=revealed&&i===q.correct?'good':r.selected===i?(r.lock?'submitted':'sel'):'';
+  return '<button class="option '+cls+'" data-opt="'+i+'" aria-pressed="'+(i===r.selected)+'" '+(!picking||r.lock?'disabled':'')+'><span class="letter">'+letters[i]+'</span><span>'+html(o)+'</span></button>';
+ }).join('');
+ const figure=q.image?'<a class="fig" href="assets/ui-'+q.image+'.png" target="_blank" rel="noopener"><img src="assets/ui-'+q.image+'.png" alt="簡報第 '+q.image+' 頁的答題器畫面">點圖放大 ↗</a>':'';
+ const clock=mock&&!r.lock?'<strong class="clock"></strong>':'';
+ const buzzAction=buzz&&!r.lock?(r.claim?'<div class="claimed"><span>第 1</span>個人模擬 · 請選答案</div>':'<div class="buzzer">'+btn('搶答','claim','bigbuzz')+'</div>'):'';
+ const feedback=revealed?'<div class="feedback" role="status"><strong>正確答案：'+letters[q.correct]+'</strong><p>'+html(q.why)+'</p><small>簡報第 '+html(q.page)+' 頁</small></div>':'';
+ const action=r.wait?'':revealed?btn(r.i===r.list.length-1?'查看結果':'下一題','next'):picking?btn(r.selected===null?'確認提交':'確認提交「'+letters[r.selected]+'」','submit','primary',r.selected===null):btn('放棄這題','skip','quiet');
+ const rightStatus=buzz?(r.claim?'1. 本隊':'尚未搶答'):(r.lock&&last.chosen!==null?'已作答 1 / 1':'已作答 0 / 1');
+ document.body.classList.add('playing');
+ main.innerHTML='<div class="stage-head"><div><small>華為 · 決賽特訓</small><h1>2026 澳門中學生 ICT 大賽 · AI 創新賽道</h1></div>'+btn('離開練習','leave','menu')+'</div>'+
+ '<div class="hand-head"><strong>AI 創新賽道</strong>'+btn('離開練習','leave','menu')+'</div>'+
+ '<div class="hand-intro"><h1>現場答題器</h1><p>'+ (buzz?'紅色按鈕亮起後即可搶答，取得順位後請在限時內作答。':mock?'必答題限時 30 秒。選好答案後按確認提交，每題只可提交一次。':'選好答案後按確認提交，公布後可查看解析。')+'</p><div class="my-score"><small>本隊答題得分</small><b>'+score+'</b></div></div>'+
+ '<div class="arena"><section class="question-panel"><div class="stage-line"><span class="tag '+(buzz?'speed':'')+'">'+label+'</span><strong>第 '+number+' / '+count+' 題'+(mock?' · 10 分':'')+'</strong>'+clock+'</div>'+
+ '<h2 class="status-title" role="status">'+status+'</h2><h2 class="stem">'+title+'</h2>'+figure+buzzAction+'<div class="options '+(!picking&&!r.lock?'prebuzz':'')+'">'+options+'</div>'+
+ (r.wait?'<p class="pending">你的答案：'+letters[last.chosen]+' · 等待公布</p>':'')+feedback+'<div class="actionbar">'+action+'</div></section>'+
+ '<aside class="stage-side"><section><h3>'+(buzz?'搶答順序':'所有隊伍同時作答')+'</h3><strong class="'+(buzz&&r.claim?'first':'response-count')+'">'+rightStatus+'</strong><p>'+(revealed?(last.ok?'本題答對：本隊':'本題無人答對'):'個人模擬 · 1 隊')+'</p></section><section><h3>答題積分榜</h3><div class="rank"><span>本隊</span><b>'+score+'</b></div></section></aside></div>';
  if(!r.lock&&r.deadline){timer=setInterval(tick,200);tick()}
 }
 function finishQuestion(status){
@@ -46,9 +66,13 @@ function finishQuestion(status){
  const r=run,q=r.list[r.i];if(status!=='timeout'&&r.deadline&&Date.now()>=r.deadline)status='timeout';
  const chosen=status==='submit'?r.selected:null,ok=chosen===q.correct;
  const delta=ok?10:(stage()==='搶答'&&r.claim?-10:0);
- r.lock=true;r.score+=delta;r.history.push({chosen,status,ok,delta});record[q.id]=ok?'right':'wrong';persist();paint();
+ r.lock=true;r.score+=delta;r.history.push({chosen,status,ok,delta});record[q.id]=ok?'right':'wrong';persist();
+ r.wait=status==='submit';paint();
+ if(r.wait){const index=r.i;setTimeout(()=>{if(run===r&&r.i===index){r.wait=false;paint()}},650)}
+
 }
 function results(){
+ document.body.classList.remove('playing');
  const r=run,n=r.history.filter(x=>x.ok).length;
  const review=r.list.map((q,i)=>{const a=r.history[i];if(a.ok)return '';return '<details><summary>'+html(q.q)+'</summary><p>你的答案：'+(a.chosen===null?'未提交':html(q.options[a.chosen]))+'<br>正確答案：'+html(q.options[q.correct])+'</p><p>'+html(q.why)+'（簡報第 '+html(q.page)+' 頁）</p></details>'}).join('');
  main.innerHTML='<section class="quiz"><div class="kicker">練習完成</div><h1 class="score">'+n+' / '+r.list.length+'</h1><h2>本輪答對題數</h2>'+(r.mode==='mock'?'<p>模擬積分 '+r.score+' / 200 分</p>':'')+(review?'<h3>錯題回顧</h3>'+review:'<p>本輪全部答對。</p>')+'<div class="row">'+btn('返回練習室','home')+(review?btn('重練錯題','wrong','sub'):'')+'</div></section>';run=null;main.focus();window.scrollTo(0,0)
