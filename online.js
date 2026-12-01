@@ -19,7 +19,7 @@ async function api(action,extra={}){
 const passKey=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ict-finals/'+p)))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
 function alertText(msg){const el=$('#live-msg');if(el)el.textContent=msg}
 function stop(){clearInterval(poller);clearInterval(clock);epoch++;busy=false;view='';last='';state=null;selected=null;document.body.classList.remove('playing')}
-function exit(){stop();home()}
+function exit(){window.practiceReport?.remoteLeft(state);stop();home()}
 window.exitOnline=()=>{if(!isActive())return false;exit();return true};
 const invite=new URL(location.href).searchParams.get('room')||'';
 const resume=()=>session?button('返回上次的房間','resume','sub'):'';
@@ -47,7 +47,7 @@ async function enter(action){
  stop();view='room';accept(result);clock=setInterval(tickClock,200);
  const id=epoch;let polling=false;poller=setInterval(async()=>{if(busy||polling||document.hidden||state?.phase==='done')return;polling=true;const revision=changeNo;try{const data=await api('state');if(revision===changeNo&&epoch===id&&!busy&&data.i>=(state?.i??-1))accept(data)}catch{if(epoch===id)alertText('連線暫時中斷，正在重新連線…')}finally{polling=false}},1500)
 }
-function accept(data){if(!state||data.i!==state.i)selected=null;state=data;offset=data.now-Date.now();const {now,...rest}=data;const sig=JSON.stringify(rest);if(last!==sig){last=sig;render()}tickClock()}
+function accept(data){window.practiceReport?.remote(data);if(!state||data.i!==state.i)selected=null;state=data;offset=data.now-Date.now();const {now,...rest}=data;const sig=JSON.stringify(rest);if(last!==sig){last=sig;render()}tickClock()}
 function tickClock(){const el=$('.live-clock');if(el&&state){el.textContent=Math.max(0,Math.ceil((state.end-Date.now()-offset)/1000))+' 秒'}}
 function render(){
  const s=state,solo=s.mode==='solo',player=Boolean(s.mine),q=bank.find(x=>x.id===s.qid);

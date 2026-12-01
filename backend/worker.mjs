@@ -1,4 +1,5 @@
 import '../bank.js';
+import {practice,practiceRequest} from './practice.mjs';
 const questions=new Map(globalThis.QUESTIONS.filter(q=>q.tech).map(q=>[q.id,q]));
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 function requireThat(ok,msg){if(!ok)throw Error(msg)}
@@ -17,9 +18,14 @@ function completeRound(s,now){
  if(s.i<10&&Object.keys(s.answers).length===s.players.length||s.winner||now>=s.end){s.phase='reveal'}
 }
 function ranks(players){return players.map(x=>({name:x.name,score:x.score})).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name,'zh-Hant'))}
+function outcome(s,key){
+ const a=s.answers[key];return {pos:s.i+1,qid:s.ids[s.i],choice:a?.choice??null,reason:a?.choice==null&&s.i>=10&&!s.queue.includes(key)?'skip':'timeout'}
+}
 function present(s,key){
  const player=s.players.find(x=>x.key===key),q=questions.get(s.ids[s.i]),a=s.answers[key],visible=s.phase==='reveal'||s.phase==='done';
- return {mode:s.mode,code:s.code,phase:s.phase,host:s.host===key,mine:player?.name,score:player?.score||0,i:s.i,total:s.ids.length,end:s.end,now:Date.now(),qid:q?.id,round:s.i<10?'必答':'搶答',answered:Object.keys(s.answers).length,
+ const trail=player?[...(player.trail||[])]:[];
+ if(player&&s.i>=0&&(a||visible)&&!trail.some(x=>x.pos===s.i+1))trail.push(outcome(s,key));
+ return {trackingId:s.trackingId,trail,mode:s.mode,code:s.code,phase:s.phase,host:s.host===key,mine:player?.name,score:player?.score||0,i:s.i,total:s.ids.length,end:s.end,now:Date.now(),qid:q?.id,round:s.i<10?'必答':'搶答',answered:Object.keys(s.answers).length,
  roster:ranks(s.players),queue:s.queue.map(k=>s.players.find(x=>x.key===k)?.name),turn:s.queue.find(k=>!Object.hasOwn(s.answers,k))===key,
  submitted:a!==undefined,choice:a?.choice,delta:a?.delta,correct:visible?q?.correct:undefined,canAdvance:s.phase==='reveal',published:s.published||false};
 }
@@ -31,6 +37,7 @@ export class QuizRoom{
  async fetch(req){try{return await this.handle(await req.json())}catch(e){return reply({error:e.message},400)}}
  async handle(b){
  const key=b.key;
+ if(b.action==='practice')return reply(this.ctx.storage.transactionSync(()=>practice(this.sql,b,questions)));
  if(b.action.startsWith('board-')){
   this.sql.exec('CREATE TABLE IF NOT EXISTS scores (key TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, score INTEGER NOT NULL, achieved INTEGER NOT NULL)');
   if(b.action==='board-put'){const used=this.sql.exec('SELECT key FROM scores WHERE name=? COLLATE NOCASE',b.name).toArray()[0];requireThat(!used||used.key===key,'同名隊伍已上榜，請更改隊名後再次登記。');this.sql.exec('INSERT INTO scores VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET name=excluded.name,score=max(scores.score,excluded.score),achieved=CASE WHEN excluded.score>scores.score THEN excluded.achieved ELSE scores.achieved END',key,b.name,b.score,Date.now())}
@@ -40,7 +47,7 @@ export class QuizRoom{
  let s=this.get();
  if(b.action==='create'){
   if(s)return reply({error:'房號已使用。'},409);
-  const solo=b.mode==='solo';s={mode:solo?'solo':'class',host:key,code:b.code,ids:draw(),i:-1,phase:'lobby',players:[],answers:{},queue:[],end:0};
+  const solo=b.mode==='solo';s={mode:solo?'solo':'class',host:key,trackingId:crypto.randomUUID().replaceAll('-',''),code:b.code,ids:draw(),i:-1,phase:'lobby',players:[],answers:{},queue:[],end:0};
   if(solo){s.players.push({name:validName(b.name),key,score:0});newRound(s)}
   this.save(s);await this.ctx.storage.setAlarm(Date.now()+MAX_AGE);return reply(present(s,key));
  }
@@ -57,6 +64,7 @@ export class QuizRoom{
   if(b.i===s.i){
    if(b.action==='start')requireThat(s.phase==='lobby'&&s.players.length,'請等待至少一隊加入。');
    else requireThat(s.phase==='reveal','請等待本題結束。');
+   if(s.i>=0)for(const p of s.players){p.trail??=[];if(!p.trail.some(x=>x.pos===s.i+1))p.trail.push(outcome(s,p.key))}
    if(s.i===19)s.phase='done';else newRound(s);this.save(s)
   }
  }
@@ -90,8 +98,9 @@ export default {async fetch(request,env){
  const origin=request.headers.get('Origin')||'',cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store'};
  if(request.method==='OPTIONS')return new Response(null,{headers:cors});
  try{
- requireThat(new URL(request.url).pathname==='/v1'&&request.method==='POST','請由練習站進入。');
- const raw=await request.text();requireThat(raw.length<2000,'請求超出限制。');const input=JSON.parse(raw);
+ const path=new URL(request.url).pathname;requireThat(['/v1','/practice'].includes(path)&&request.method==='POST','請由練習站進入。');
+ const raw=await request.text();requireThat(raw.length<(path==='/practice'?18000:2000),'請求超出限制。');const input=JSON.parse(raw);
+ if(path==='/practice'){const data=await practiceRequest(input,env);return new Response(data.body,{status:data.status,headers:{...cors,'content-type':'application/json'}})}
  const {key,action,mode,name,choice,i}=input;requireThat(typeof key==='string'&&/^[a-f0-9]{32}$/.test(key)&&allowed.has(action),'無效的請求。');
  let code=String(input.code||'');let res;
  for(let attempt=0;attempt<4;attempt++){

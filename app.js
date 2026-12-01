@@ -16,7 +16,7 @@ function home(){
  clearInterval(timer);run=null;document.body.classList.remove('playing');
  const choices=['',...filters].map((t,i)=>'<button class="choice '+(topic===t?'sel':'')+'" aria-pressed="'+(t===topic)+'" data-topic="'+i+'">'+html(t||'全部主題')+'<span>'+bank.filter(q=>matches(q,t)).length+'</span></button>').join('');
  const total=bank.filter(q=>record[q.id]).length;
- main.innerHTML='<section class="hero"><div><div class="kicker">AI 創新賽道 · 決賽特訓</div><h1>ICT 決賽練習室</h1><p>'+bank.length+' 道題目，涵蓋五個 AI 技術範圍。</p></div><div class="stat"><strong>'+total+'</strong><small>已練習題數 / '+bank.length+'</small></div></section><div class="online-tiles"><section><h2>課後練習榜</h2><p>完成 20 題，挑戰隊伍最高分。</p><button class="primary" data-live="board">進入練習榜</button></section><section><h2>課堂即時競賽</h2><p>老師開房投影，各隊同步作答與搶答。</p><button class="primary" data-live="class">進入課堂競賽</button></section></div><div class="grid"><section class="card"><h2>主題練習</h2><p>選擇範圍，每題提交後即可查看解析。</p><div class="topicgrid">'+choices+'</div><div class="row"><label>每輪 <select id="amount">'+['5','10','20','all'].map(n=>'<option value="'+n+'" '+(n===amount?'selected':'')+'>'+(n==='all'?'全部':n+' 題')+'</option>').join('')+'</select></label>'+btn('開始練習','practice')+'</div></section><div class="side"><section class="card"><div class="kicker">30 秒 / 20 秒</div><h2>限時模擬</h2><p>從五個 AI 範圍抽出 10 道必答及 10 道搶答。個人計時，答對加 10 分。搶答前可放棄；按下搶答後，答錯或逾時扣 10 分。</p>'+btn('開始 20 題模擬','mock','sub')+'</section><section class="card"><h2>我的錯題 <small>'+missed().length+' 題</small></h2><p>'+(storageOK?'記錄保存在這個瀏覽器，重做答對即可移出。':'瀏覽器儲存無法使用，記錄只保留至關閉頁面。')+'</p>'+btn('重練錯題','wrong','sub',!missed().length)+'</section></div></div>';
+ main.innerHTML='<section class="hero"><div><div class="kicker">AI 創新賽道 · 決賽特訓</div><h1>ICT 決賽練習室</h1><p>'+bank.length+' 道題目，涵蓋五個 AI 技術範圍。</p></div><div class="stat"><strong>'+total+'</strong><small>已練習題數 / '+bank.length+'</small></div></section><div class="class-entry"><strong>班級練習</strong><small id="student-sync"></small><button class="sub" data-track="join">學生加入班級</button><button class="sub" data-track="teacher">教師練習看板</button></div><div class="online-tiles"><section><h2>課後練習榜</h2><p>完成 20 題，挑戰隊伍最高分。</p><button class="primary" data-live="board">進入練習榜</button></section><section><h2>課堂即時競賽</h2><p>老師開房投影，各隊同步作答與搶答。</p><button class="primary" data-live="class">進入課堂競賽</button></section></div><div class="grid"><section class="card"><h2>主題練習</h2><p>選擇範圍，每題提交後即可查看解析。</p><div class="topicgrid">'+choices+'</div><div class="row"><label>每輪 <select id="amount">'+['5','10','20','all'].map(n=>'<option value="'+n+'" '+(n===amount?'selected':'')+'>'+(n==='all'?'全部':n+' 題')+'</option>').join('')+'</select></label>'+btn('開始練習','practice')+'</div></section><div class="side"><section class="card"><div class="kicker">30 秒 / 20 秒</div><h2>限時模擬</h2><p>從五個 AI 範圍抽出 10 道必答及 10 道搶答。個人計時，答對加 10 分。搶答前可放棄；按下搶答後，答錯或逾時扣 10 分。</p>'+btn('開始 20 題模擬','mock','sub')+'</section><section class="card"><h2>我的錯題 <small>'+missed().length+' 題</small></h2><p>'+(storageOK?'記錄保存在這個瀏覽器，重做答對即可移出。':'瀏覽器儲存無法使用，記錄只保留至關閉頁面。')+'</p>'+btn('重練錯題','wrong','sub',!missed().length)+'</section></div></div>';window.practiceReport?.indicator();
 }
 function start(mode){
  let pool=mode==='wrong'?missed():mode==='mock'?bank.filter(q=>q.tech):bank.filter(q=>matches(q,topic));
@@ -29,7 +29,7 @@ function start(mode){
  run={mode,list,i:0,history:[],score:0};begin();
 }
 function stage(){return run.mode==='mock'?(run.i<10?'必答':'搶答'):(run.mode==='wrong'?'錯題重練':'主題練習')}
-function begin(){const current=run,index=run.i;run.buzzReady=stage()!=='搶答';run.wait=false;run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;if(!run.buzzReady){run.deadline=null;setTimeout(()=>{if(run===current&&run.i===index&&!run.lock){run.buzzReady=true;run.deadline=Date.now()+20000;paint()}},800)}paint();main.focus();window.scrollTo(0,0)}
+function begin(){window.practiceReport?.local(run);const current=run,index=run.i;run.buzzReady=stage()!=='搶答';run.wait=false;run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;if(!run.buzzReady){run.deadline=null;setTimeout(()=>{if(run===current&&run.i===index&&!run.lock){run.buzzReady=true;run.deadline=Date.now()+20000;paint()}},800)}paint();main.focus();window.scrollTo(0,0)}
 function tick(){
  if(!run||run.lock||!run.deadline)return;
  const left=Math.max(0,Math.ceil((run.deadline-Date.now())/1000));
@@ -70,18 +70,19 @@ function finishQuestion(status){
  const chosen=status==='submit'?r.selected:null,ok=chosen===q.correct;
  const delta=ok?10:(stage()==='搶答'&&r.claim?-10:0);
  r.lock=true;r.score+=delta;r.history.push({chosen,status,ok,delta});record[q.id]=ok?'right':'wrong';persist();
- r.wait=status==='submit';paint();
+ window.practiceReport?.local(r,'active',r.history[r.i]);r.wait=status==='submit';paint();
  if(r.wait){const index=r.i;setTimeout(()=>{if(run===r&&r.i===index){r.wait=false;paint()}},650)}
 
 }
 function results(){
+ window.practiceReport?.local(run,'done');
  document.body.classList.remove('playing');
  const r=run,n=r.history.filter(x=>x.ok).length;
  const review=r.list.map((q,i)=>{const a=r.history[i];if(a.ok)return '';return '<details><summary>'+html(q.q)+'</summary><p>你的答案：'+(a.chosen===null?'未提交':html(q.options[a.chosen]))+'<br>正確答案：'+html(q.options[q.correct])+'</p><p>'+html(q.why)+'（簡報第 '+html(q.page)+' 頁）</p></details>'}).join('');
  main.innerHTML='<section class="quiz"><div class="kicker">練習完成</div><h1 class="score">'+n+' / '+r.list.length+'</h1><h2>本輪答對題數</h2>'+(r.mode==='mock'?'<p>模擬積分 '+r.score+' / 200 分</p>':'')+(review?'<h3>錯題回顧</h3>'+review:'<p>本輪全部答對。</p>')+'<div class="row">'+btn('返回練習室','home')+(review?btn('重練錯題','wrong','sub'):'')+'</div></section>';run=null;main.focus();window.scrollTo(0,0)
 }
 function leave(){if(!run){home();return}const d=document.createElement('dialog');d.innerHTML='<h2>離開這一輪？</h2><p>已提交題目的練習記錄會保留。</p><div class="row">'+btn('繼續作答','stay')+btn('離開','exit','sub')+'</div>';document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal()}
-document.querySelector('#brand').onclick=e=>{e.preventDefault();if(!window.exitOnline?.())leave()};
+document.querySelector('#brand').onclick=e=>{e.preventDefault();if(!window.practiceReport?.home()&&!window.exitOnline?.())leave()};
 document.addEventListener('change',e=>{if(e.target.id==='amount')amount=e.target.value});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
@@ -94,7 +95,7 @@ document.addEventListener('click',e=>{
  else if(a==='skip')finishQuestion('skip');
  else if(a==='next'){if(++run.i===run.list.length)results();else begin()}
  else if(a==='leave')leave();
- else if(a==='stay'||a==='exit'){b.closest('dialog').close();if(a==='exit')home()}
+ else if(a==='stay'||a==='exit'){b.closest('dialog').close();if(a==='exit'){window.practiceReport?.local(run,'left');home()}}
  else if(a==='home')home();
 });
 if(bank.length)home();else main.innerHTML='<p>題庫未能載入，請重新整理頁面。</p>';
