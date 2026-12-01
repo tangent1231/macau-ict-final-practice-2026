@@ -26,7 +26,7 @@ function start(mode){
  run={mode,list,i:0,history:[],score:0};begin();
 }
 function stage(){return run.mode==='mock'?(run.i<10?'必答':'搶答'):(run.mode==='wrong'?'錯題重練':'主題練習')}
-function begin(){run.wait=false;run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;paint();main.focus();window.scrollTo(0,0)}
+function begin(){const current=run,index=run.i;run.buzzReady=stage()!=='搶答';run.wait=false;run.selected=null;run.lock=false;run.claim=false;run.deadline=run.mode==='mock'?Date.now()+(run.i<10?30000:20000):null;if(!run.buzzReady){run.deadline=null;setTimeout(()=>{if(run===current&&run.i===index&&!run.lock){run.buzzReady=true;run.deadline=Date.now()+20000;paint()}},800)}paint();main.focus();window.scrollTo(0,0)}
 function tick(){
  if(!run||run.lock||!run.deadline)return;
  const left=Math.max(0,Math.ceil((run.deadline-Date.now())/1000));
@@ -40,15 +40,15 @@ function paint(){
  const label=mock?stage()+'題':stage(), revealed=r.lock&&!r.wait;
  const picking=!buzz||r.claim, title=html(q.q);
  const score=r.wait?r.score-last.delta:r.score;
- const status=r.wait?'已提交，等待公布答案':revealed?(last.status==='skip'?'已放棄搶答':last.status==='timeout'?'時間到，已結束作答':last.ok?'這題答對了！':buzz?'這題沒答對，扣 10 分':'這題沒答對，不扣分'):buzz?(r.claim?'你搶到了！':'搶答題來了！'):mock?'必答題：所有隊伍同時作答':'請選擇一個答案';
+ const status=r.wait?'已提交，等待公布答案':revealed?(last.status==='skip'?'已放棄搶答':last.status==='timeout'?'時間到，已結束作答':last.ok?'這題答對了！':buzz?'這題沒答對，扣 10 分':'這題沒答對，不扣分'):buzz?(r.claim?'你搶到了！':(r.buzzReady?'搶答題來了！':'準備搶答')):mock?'必答題：所有隊伍同時作答':'請選擇一個答案';
  const options=q.options.map((o,i)=>{
   const cls=revealed&&i===q.correct?'good':r.selected===i?(r.lock?'submitted':'sel'):'';
   return '<button class="option '+cls+'" data-opt="'+i+'" aria-pressed="'+(i===r.selected)+'" '+(!picking||r.lock?'disabled':'')+'><span class="letter">'+letters[i]+'</span><span>'+html(o)+'</span></button>';
  }).join('');
  const figure=q.image?'<a class="fig" href="assets/ui-'+q.image+'.png" target="_blank" rel="noopener"><img src="assets/ui-'+q.image+'.png" alt="簡報第 '+q.image+' 頁的答題器畫面">點圖放大 ↗</a>':'';
  const clock=mock&&!r.lock?'<strong class="clock"></strong>':'';
- const buzzAction=buzz&&!r.lock?(r.claim?'<div class="claimed"><span>第 1</span>個人模擬 · 請選答案</div>':'<div class="buzzer">'+btn('搶答','claim','bigbuzz')+'</div>'):'';
- const feedback=revealed?'<div class="feedback" role="status"><strong>正確答案：'+letters[q.correct]+'</strong><p>'+html(q.why)+'</p><small>簡報第 '+html(q.page)+' 頁</small></div>':'';
+ const buzzAction=buzz&&!r.lock?(r.claim?'<div class="claimed"><span>第 1</span>個人模擬 · 請選答案</div>':'<div class="buzzer">'+btn(r.buzzReady?'搶答':'準備','claim','bigbuzz',!r.buzzReady)+'</div>'):'';
+ const feedback=revealed?'<div class="feedback" role="status"><b class="board-result">'+status+'</b><strong>正確答案：'+letters[q.correct]+'</strong><p>'+html(q.why)+'</p><small>簡報第 '+html(q.page)+' 頁</small></div>':'';
  const action=r.wait?'':revealed?btn(r.i===r.list.length-1?'查看結果':'下一題','next'):picking?btn(r.selected===null?'確認提交':'確認提交「'+letters[r.selected]+'」','submit','primary',r.selected===null):btn('放棄這題','skip','quiet');
  const rightStatus=buzz?(r.claim?'1. 本隊':'尚未搶答'):(r.lock&&last.chosen!==null?'已作答 1 / 1':'已作答 0 / 1');
  document.body.classList.add('playing');
