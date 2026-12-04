@@ -32,14 +32,14 @@ function queue(e){if(!student)return;put(prefix+Date.now()+'-'+uid(),{key:studen
 const modeName=r=>({practice:topic==='華為產品專練'?'華為產品專練':'主題練習',mock:'限時模擬',wrong:'錯題重練'})[r.mode];
 function local(r,status='active',answer){
  if(!r||!student)return;r.trackId??=uid();
- const pos=Math.min(r.i+1,r.list.length);const e={sid:r.trackId,mode:modeName(r),topic:r.mode==='practice'?topic||'全部主題':'',total:r.list.length,pos,status};
+ const pos=Math.min(r.i+1,r.list.length);const e={sid:r.trackId,mode:modeName(r),topic:trackTitle+(r.mode==='practice'?' · '+(topic||'全部主題'):''),total:r.list.length,pos,status};
  if(answer)Object.assign(e,{qid:r.list[pos-1].id,choice:answer.chosen,reason:answer.status});
  queue(e)
 }
 const observed=new Map();
 function remote(s){
  if(!student||!s.mine||s.i<0||!s.trackingId)return;
- const sid=s.trackingId,base={sid,mode:s.mode==='solo'?'課後排名挑戰':'課堂即時競賽',topic:'',total:s.total,status:s.phase==='done'?'done':'active'};
+ const sid=s.trackingId,base={sid,mode:s.mode==='solo'?'課後排名挑戰':'課堂即時競賽',topic:titleFor(s.track),total:s.total,status:s.phase==='done'?'done':'active'};
  const seen=observed.get(sid)||{pos:0,status:'',answers:new Set(),base};seen.base=base;
  for(const a of s.trail||[]){if(!seen.answers.has(a.pos)){queue({...base,...a});seen.answers.add(a.pos)}}
  if(seen.pos!==s.i+1||seen.status!==base.status){queue({...base,pos:s.i+1});seen.pos=s.i+1;seen.status=base.status}
@@ -70,7 +70,7 @@ async function refresh(){
  if(el.innerHTML!==view)el.innerHTML=view;msg('');
  if(detail!==null){const id=detail;const d=await call(teacher,'detail',{pupil:id});if(page!=='teacher'||detail!==id)return;
   const panel=document.querySelector('#attempts'),p=data.students.find(x=>x.id===id);
-  const rows=d.items.map(a=>{const q=bank.find(x=>x.id===a.qid);if(!q)return '';return '<li><small>'+time(a.at)+' · '+html(a.mode)+' · '+resultNames[a.result]+'</small><p>'+html(q.q)+'</p>學生：'+html(q.options[a.choice]??'未選答案')+(a.result!=='right'?'<br>正確：'+html(q.options[q.correct]):'')+'</li>'}).join('');
+  const rows=d.items.map(a=>{const q=allQuestions.find(x=>x.id===a.qid);if(!q)return '';return '<li><small>'+time(a.at)+' · '+html(a.mode)+' · '+resultNames[a.result]+'</small><p>'+html(q.q)+'</p>學生：'+html(q.options[a.choice]??'未選答案')+(a.result!=='right'?'<br>正確：'+html(q.options[q.correct]):'')+'</li>'}).join('');
   const content='<h2>'+html(p?.name||'')+' · 最近作答</h2>'+(rows?'<ol>'+rows+'</ol>':'<p>尚無作答記錄。</p>');if(panel.innerHTML!==content)panel.innerHTML=content
  }
  }catch(e){if(page==='teacher')msg('更新未完成：'+e.message)}finally{loading=false}
@@ -86,7 +86,7 @@ async function action(a){
   if(!/^[a-f0-9]{16}$/.test(group))throw Error('請核對班級代碼。');
   const auth=student?.group===group&&student.name===name?student:{group,name,key:uid()};
   const res=await call(auth,'join',{name});student={...auth,name:res.name};put('ict-report-student',student);
-  history.replaceState(null,'',location.pathname);close()
+  history.replaceState(null,'',location.pathname+(params.has('track')?'?track='+track:''));close()
  }
 }
 document.addEventListener('click',async e=>{const p=e.target.closest('[data-pupil]');if(p){detail=Number(p.dataset.pupil);await refresh();document.querySelector('#attempts')?.scrollIntoView({block:'start'});return}
@@ -94,8 +94,8 @@ document.addEventListener('click',async e=>{const p=e.target.closest('[data-pupi
 window.practiceReport={local,remote,remoteLeft,home:()=>{if(page){close();return true}return false},indicator,student:()=>student};
 const ownerKey=new URLSearchParams(url.hash.slice(1)).get('owner');
 if(/^[a-f0-9]{16}$/.test(url.searchParams.get('teacher')||'')&&/^[a-f0-9]{32}$/.test(ownerKey||'')){
- teacher={group:url.searchParams.get('teacher'),key:ownerKey};put('ict-report-teacher',teacher);history.replaceState(null,'',location.pathname);dashboard()
-}else if(invite){if(student?.group!==invite)enroll(invite);else{history.replaceState(null,'',location.pathname);indicator()}}
+ teacher={group:url.searchParams.get('teacher'),key:ownerKey};put('ict-report-teacher',teacher);history.replaceState(null,'',location.pathname+(params.has('track')?'?track='+track:''));dashboard()
+}else if(invite){if(student?.group!==invite)enroll(invite);else{history.replaceState(null,'',location.pathname+(params.has('track')?'?track='+track:''));indicator()}}
 else indicator();
 addEventListener('online',flush);setInterval(()=>{if(!document.hidden)flush()},4500);void flush();
 })();

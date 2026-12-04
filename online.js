@@ -8,12 +8,13 @@ const randomKey=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toS
 const device=read(localStorage,'ict-device-v1')||randomKey();save(localStorage,'ict-device-v1',device);
 let teamPass=read(localStorage,'ict-team-pass')||randomKey().slice(0,16);save(localStorage,'ict-team-pass',teamPass);
 let changeNo=0;
-let session=read(sessionStorage,'ict-current-room'),view='',state=null,selected=null,last='',busy=false,epoch=0,poller,clock,offset=0;
+const roomKey=cloud?'ict-current-room-cloud':'ict-current-room';
+let session=read(sessionStorage,roomKey),view='',state=null,selected=null,last='',busy=false,epoch=0,poller,clock,offset=0;
 const button=(label,action,cls='primary',disabled=false)=>'<button data-live="'+action+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 const list=(rows)=>rows.length?'<ol class="live-ranks">'+rows.map((r,i)=>'<li><span>'+ (i&&r.score===rows[i-1].score?'＝':i+1) +'</span><strong>'+html(r.name)+'</strong><b>'+r.score+' 分</b></li>').join('')+'</ol>':'<p>目前尚無隊伍。</p>';
 const isActive=()=>Boolean(view);
 async function api(action,extra={}){
- const res=await fetch(apiURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,key:session?.key||device,code:session?.code,...extra}),signal:AbortSignal.timeout(12000)});
+ const res=await fetch(apiURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,track,key:session?.key||device,code:session?.code,...extra}),signal:AbortSignal.timeout(12000)});
  const data=await res.json();if(!res.ok)throw Error(data.error||'連線失敗，請重試。');return data;
 }
 const passKey=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ict-finals/'+p)))].slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -23,7 +24,7 @@ function exit(){window.practiceReport?.remoteLeft(state);stop();home()}
 window.exitOnline=()=>{if(!isActive())return false;exit();return true};
 const invite=new URL(location.href).searchParams.get('room')||'';
 const resume=()=>session?button('返回上次的房間','resume','sub'):'';
-function shell(title,body){main.innerHTML='<section class="quiz setup"><div class="ends"><div class="kicker">AI 創新賽道</div>'+button('返回練習室','back','quiet')+'</div><h1>'+title+'</h1>'+body+'<p id="live-msg" role="status"></p></section>';main.focus();window.scrollTo(0,0)}
+function shell(title,body){main.innerHTML='<section class="quiz setup"><div class="ends"><div class="kicker">'+trackTitle+'</div>'+button('返回練習室','back','quiet')+'</div><h1>'+title+'</h1>'+body+'<p id="live-msg" role="status"></p></section>';main.focus();window.scrollTo(0,0)}
 function formName(){return '<label>隊名或暱稱<input id="team-name" maxlength="24" placeholder="例：鏡海小隊" autocomplete="off" value="'+html(read(localStorage,'ict-team-name')||'')+'"></label>'}
 function setup(mode){
  stop();view=mode;
@@ -42,7 +43,7 @@ async function enter(action){
   if(action==='solo'){const p=$('#team-pass').value.trim();if(p.length<12||p.length>64)throw Error('隊伍識別碼請使用 12 至 64 個字元。');teamPass=p;save(localStorage,'ict-team-pass',p);key=await passKey(p)}
   if(action==='join'){code=$('#room-code').value.trim();if(!/^\d{6}$/.test(code))throw Error('請輸入六位房間碼。')}
   result=await api(action==='join'?'join':'create',{key,name,code,mode:action==='solo'?'solo':'class'});
-  session={key,code:result.code};save(sessionStorage,'ict-current-room',session)
+  session={key,code:result.code};save(sessionStorage,roomKey,session)
  }
  stop();view='room';accept(result);clock=setInterval(tickClock,200);
  const id=epoch;let polling=false;poller=setInterval(async()=>{if(busy||polling||document.hidden||state?.phase==='done')return;polling=true;const revision=changeNo;try{const data=await api('state');if(revision===changeNo&&epoch===id&&!busy&&data.i>=(state?.i??-1))accept(data)}catch{if(epoch===id)alertText('連線暫時中斷，正在重新連線…')}finally{polling=false}},1500)
@@ -50,7 +51,7 @@ async function enter(action){
 function accept(data){window.practiceReport?.remote(data);if(!state||data.i!==state.i)selected=null;state=data;offset=data.now-Date.now();const {now,...rest}=data;const sig=JSON.stringify(rest);if(last!==sig){last=sig;render()}tickClock()}
 function tickClock(){const el=$('.live-clock');if(el&&state){el.textContent=Math.max(0,Math.ceil((state.end-Date.now()-offset)/1000))+' 秒'}}
 function render(){
- const s=state,solo=s.mode==='solo',player=Boolean(s.mine),q=bank.find(x=>x.id===s.qid);
+ const s=state,solo=s.mode==='solo',player=Boolean(s.mine),q=allQuestions.find(x=>x.id===s.qid);
  if(s.phase==='lobby'){
   shell('等候隊伍加入','<p>房間碼</p><strong class="room-code">'+s.code+'</strong><div class="row">'+button('複製加入連結','copy','sub')+'</div><h2>已加入 '+s.roster.length+' 隊</h2>'+list(s.roster)+(s.host?button('開始第一題','start','primary',!s.roster.length):'<p>已入場，請等待老師開始。</p>'));return
  }
@@ -62,13 +63,13 @@ function render(){
  const status=reveal?'本題答案已公布':s.submitted?'已提交，等待公布答案':!player?'作答進行中':speed?(s.turn?'輪到本隊作答':claimed?'已搶到第 '+(s.queue.indexOf(s.mine)+1)+' 位，請等候':'搶答題來了！'):'所有隊伍同時作答';
  const ctl=(reveal?(s.host?button(s.i===19?(solo?'完成並登記成績':'公布最終排名'):'發出下一題','next'):'<p>等候老師發出下一題。</p>'):canAnswer?button('確認提交','answer','primary',selected===null):speed&&player&&!s.submitted&&!claimed?'<div class="buzzer">'+button('搶答','buzz','bigbuzz')+'</div>'+(solo?button('放棄這題','pass','quiet'):''):'');
  document.body.classList.add('playing');
- main.innerHTML='<div class="stage-head"><div><small>'+ (solo?'課後排名挑戰':'課堂競賽 · '+s.code)+'</small><h1>2026 澳門中學生 ICT 大賽 · AI 創新賽道</h1></div>'+button('回首頁','back','menu')+'</div><div class="hand-head"><strong>'+ (solo?'課後排名挑戰':'房間 '+s.code)+'</strong>'+button('回首頁','back','menu')+'</div><div class="hand-intro"><h1>現場答題器</h1><div class="my-score"><small>'+html(s.mine||'主持人')+'</small><b>'+(player?s.score+' 分':s.roster.length+' 隊')+'</b></div></div><div class="arena"><section class="question-panel"><div class="stage-line"><span class="tag '+(speed?'speed':'')+'">'+s.round+'題</span><strong>第 '+(s.i%10+1)+' / 10 題</strong>'+(!reveal?'<strong class="clock live-clock"></strong>':'')+'</div><p class="live-status">'+status+'</p><h2 class="stem">'+html(q.q)+'</h2><div class="options">'+choices+'</div>'+(reveal?'<div class="feedback"><strong>正確答案：'+letters[s.correct]+'</strong><p>'+html(q.why)+'</p>'+reference(q)+ (player?'<small>本題得分 '+(s.delta||0)+' 分</small>':'')+'</div>':'')+'<div class="actionbar">'+ctl+'</div><p id="live-msg" role="status"></p></section><aside class="stage-side live-side"><section><h3>'+(speed?'搶答順序':'作答進度')+'</h3>'+(speed?(s.queue.length?s.queue.map((n,i)=>'<p class="'+(i===0?'first':'')+'">'+(i+1)+'. '+html(n)+'</p>').join(''):'等待搶答'):'已作答 '+s.answered+' / '+s.roster.length)+'</section><section><h3>答題積分榜</h3>'+list(s.roster)+'</section></aside></div>';tickClock();
+ main.innerHTML='<div class="stage-head"><div><small>'+ (solo?'課後排名挑戰':'課堂競賽 · '+s.code)+'</small><h1>ICT 決賽練習室 · '+titleFor(s.track)+'</h1></div>'+button('回首頁','back','menu')+'</div><div class="hand-head"><strong>'+ (solo?'課後排名挑戰':'房間 '+s.code)+'</strong>'+button('回首頁','back','menu')+'</div><div class="hand-intro"><h1>現場答題器</h1><div class="my-score"><small>'+html(s.mine||'主持人')+'</small><b>'+(player?s.score+' 分':s.roster.length+' 隊')+'</b></div></div><div class="arena"><section class="question-panel"><div class="stage-line"><span class="tag '+(speed?'speed':'')+'">'+s.round+'題</span><strong>第 '+(s.i%10+1)+' / 10 題</strong>'+(!reveal?'<strong class="clock live-clock"></strong>':'')+'</div><p class="live-status">'+status+'</p><h2 class="stem">'+html(q.q)+'</h2><div class="options">'+choices+'</div>'+(reveal?'<div class="feedback"><strong>正確答案：'+letters[s.correct]+'</strong><p>'+html(q.why)+'</p><small>'+html(sourceText(q))+'</small>'+reference(q)+ (player?'<small>本題得分 '+(s.delta||0)+' 分</small>':'')+'</div>':'')+'<div class="actionbar">'+ctl+'</div><p id="live-msg" role="status"></p></section><aside class="stage-side live-side"><section><h3>'+(speed?'搶答順序':'作答進度')+'</h3>'+(speed?(s.queue.length?s.queue.map((n,i)=>'<p class="'+(i===0?'first':'')+'">'+(i+1)+'. '+html(n)+'</p>').join(''):'等待搶答'):'已作答 '+s.answered+' / '+s.roster.length)+'</section><section><h3>答題積分榜</h3>'+list(s.roster)+'</section></aside></div>';tickClock();
 }
 async function act(a){
  if(a==='back'){exit();return}
  if(a==='board'||a==='class'){setup(a);return}
  if(['create','join','solo','resume'].includes(a)){await enter(a);return}
- if(a==='copy'){const link=new URL(location.href);link.search='';link.searchParams.set('room',state.code);try{await navigator.clipboard.writeText(link.href);alertText('已複製加入連結。')}catch{alertText(link.href)}return}
+ if(a==='copy'){const link=new URL(location.href);link.search='';link.searchParams.set('room',state.code);link.searchParams.set('track',state.track||'ai');try{await navigator.clipboard.writeText(link.href);alertText('已複製加入連結。')}catch{alertText(link.href)}return}
  const body={i:state.i};if(a==='answer')body.choice=selected;if(a==='pass')body.choice=null;if(a==='publish')body.name=$('#team-name').value.trim();
  const result=await api(a==='pass'?'answer':a,body);accept(result);
  if(result.phase==='done'&&result.mode==='solo'&&!result.published&&a==='next'){accept(await api('publish',{name:result.mine}))}
