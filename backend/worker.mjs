@@ -1,4 +1,5 @@
 import '../bank.js';
+import '../draw.js';
 import '../cloud-bank.js';
 import {practice,practiceRequest} from './practice.mjs';
 const questions=new Map([...globalThis.QUESTIONS,...globalThis.CLOUD_QUESTIONS].filter(q=>q.tech).map(q=>[q.id,q]));
@@ -7,7 +8,10 @@ function requireThat(ok,msg){if(!ok)throw Error(msg)}
 function validName(raw){const name=typeof raw==='string'?raw.trim().normalize('NFKC'):'';requireThat(name.length>0&&name.length<=24&&!/[\x00-\x1f\x7f<>]/.test(name),'隊名請使用 1 至 24 個字元。');return name}
 function randomInt(limit){return crypto.getRandomValues(new Uint32Array(1))[0]%limit}
 function shuffle(list){for(let i=list.length-1;i>0;i--){const j=randomInt(i+1);[list[i],list[j]]=[list[j],list[i]]}return list}
-function draw(track){if(track==='cloud')return shuffle([...globalThis.CLOUD_QUESTIONS]).slice(0,20).map(q=>q.id);const groups=Map.groupBy(globalThis.QUESTIONS,q=>q.topic);return shuffle([...groups.values()].flatMap(q=>shuffle(q).slice(0,4))).map(q=>q.id)}
+function draw(track){
+ const pool=track==='cloud'?globalThis.CLOUD_QUESTIONS:globalThis.QUESTIONS;
+ return globalThis.drawPracticeRound(pool,track,shuffle).map(q=>q.id);
+}
 function stub(env,id){return env.ROOMS.get(env.ROOMS.idFromName(id))}
 const MAX_AGE=24*3600*1000;
 function newRound(s){s.i++;s.phase='open';s.end=Date.now()+(s.i<10?30000:20000);s.answers={};s.queue=[];s.winner=null}
